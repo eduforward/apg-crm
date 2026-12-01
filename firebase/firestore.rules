@@ -23,9 +23,9 @@ service cloud.firestore {
     match /leads/{id} {
       allow read: if isUser();
       allow create: if false;
-      allow update: if isUser() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'memo', 'assignedTo', 'assignedName', 'statusAt', 'statusBy']);
+      allow update: if isUser() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'memo', 'assignedTo', 'assignedName', 'statusAt', 'statusBy', 'placeUrl', 'siteUrl', 'blogUrl']);
       allow delete: if isAdmin();
-      // 고객 히스토리(상태 변경 기록): 구성원이 쌓기만 하고 고칠 수 없음. 삭제는 관리자가 고객을 삭제할 때만
+      // 고객 히스토리(상태 변경 기록): 구성원이 쌓고, 메모 글만 고칠 수 있음(누가 언제 고쳤는지 함께 기록). 삭제는 관리자가 고객을 삭제할 때만
       match /history/{hid} {
         allow read: if isUser();
         allow create: if isUser()
@@ -35,7 +35,11 @@ service cloud.firestore {
           && request.resource.data.at == request.time
           && request.resource.data.from is string && request.resource.data.to is string
           && request.resource.data.memo is string && request.resource.data.memo.size() <= 1000;
-        allow update: if false;
+        allow update: if isUser()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memo', 'editedAt', 'editedBy', 'editedByName'])
+          && request.resource.data.memo is string && request.resource.data.memo.size() <= 1000
+          && request.resource.data.editedBy == email()
+          && request.resource.data.editedAt == request.time;
         allow delete: if isAdmin();
       }
     }
@@ -46,3 +50,4 @@ service cloud.firestore {
 // v1 — 2026-11-20: users · leads · secrets
 // v2 — 2026-11-25: leads/{id}/history (고객 히스토리)
 // v3 — 2026-11-25: 관리자의 고객 삭제 때 history 도 삭제 허용
+// v4 — 2026-12-01: leads 의 병원 링크(placeUrl · siteUrl · blogUrl) 수정, history 의 메모 수정 허용

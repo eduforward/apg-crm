@@ -154,6 +154,15 @@
   .drawer dt { flex: 0 0 76px; font-size: 13px; font-weight: 700; color: var(--muted); }
   .drawer dd { margin: 0; font-weight: 600; min-width: 0; word-break: break-word; }
   .drawer .act { margin-top: auto; padding: 18px 24px 24px; }
+  /* 병원 링크(플레이스 · 홈페이지 · 블로그): 비어 있으면 입력칸 + 저장, 저장하면 "이동" 링크 + 수정 */
+  .drawer dl .lk { align-items: center; padding: 9px 0; }
+  .drawer dd.lkv { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .lkv input { flex: 1 1 110px; min-width: 0; height: 36px; padding: 0 11px; background: var(--white); border: 1px solid var(--line); border-radius: 10px; outline: none; font-size: 13.5px; font-weight: 500; }
+  .lkv input:focus, .tl .hed textarea:focus { border-color: var(--teal); box-shadow: 0 0 0 3px var(--tint); }
+  .lkv a { margin-right: auto; color: var(--teal-deep); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+  .lkm { flex-basis: 100%; font-size: 12.5px; font-weight: 600; color: #d93a3a; }
+  .lkm:empty { display: none; }
+  .go.sm { height: 36px; padding: 0 14px; border-radius: 10px; font-size: 13px; }
   /* 유입 경로(UTM): 들어온 곳 배지 + 항목별 한 줄 */
   .drawer dd.src { flex: 1; }
   .drawer dl .utm, .drawer dl .utm .r { padding: 0; border: 0; }
@@ -199,6 +208,16 @@
   .tl .hc { margin-top: 2px; font-size: 14px; color: var(--ink-2); }
   .tl .hc b { font-weight: 800; color: var(--ink); }
   .tl p { margin: 6px 0 0; padding: 9px 12px; background: var(--bg); border-radius: 10px; font-size: 13.5px; white-space: pre-wrap; word-break: break-word; }
+  /* 메모 고치기: 메모 오른쪽 "수정" → 그 자리에서 고쳐 쓰고 저장 */
+  .tl .hm { display: flex; align-items: flex-start; gap: 8px; margin-top: 6px; }
+  .tl .hm p { flex: 1; min-width: 0; margin: 0; }
+  .tl .he { margin-top: 4px; font-size: 12px; color: var(--faint); }
+  .tl .hed textarea {
+    display: block; width: 100%; min-height: 72px; margin-top: 6px; padding: 9px 12px; resize: vertical;
+    font: inherit; font-size: 13.5px; color: inherit; letter-spacing: inherit; line-height: 1.5;
+    background: var(--white); border: 1px solid var(--line); border-radius: 10px; outline: none;
+  }
+  .tl .hed .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
   .last { margin: 0; font-size: 12.5px; color: var(--faint); }
   .last:empty { display: none; }
   .drawer .act { position: sticky; bottom: 0; background: var(--white); }
@@ -524,7 +543,7 @@ function renderRows() {
 }
 
 /* 상세 패널: cur = 열려 있는 접수 건, busy = 저장 중, hist = 그 건의 히스토리(최신순) */
-let cur = null, busy = false, hist = [], histNote = '';
+let cur = null, busy = false, hist = [], histNote = '', memoEdit = -1, linkEdit = {};
 function dSay(text, bad) { $('dMsg').textContent = text; $('dMsg').classList.toggle('bad', !!bad); }
 function renderChange() {
   const s = STATUS[cur.status];
@@ -535,23 +554,27 @@ function renderChange() {
 /* 히스토리: 상태 변경·메모 기록(최신순) + 맨 아래 접수 */
 function renderHistory() {
   const lab = k => (STATUS[k] || { label: k }).label;
-  const rows = hist.map(h => {
+  const rows = hist.map((h, i) => {
     const by = h.byName || names[h.by] || h.by;
     const what = h.from && h.from !== h.to ? `${esc(lab(h.from))} → <b>${esc(lab(h.to))}</b>` : h.from ? '메모' : `<b>${esc(lab(h.to))}</b>`;
-    return `<li><div class="hw">${h.at ? fmtDate(h.at) + ' ' + fmtTime(h.at) : ''}${by ? ' · ' + esc(by) : ''}</div><div class="hc">${what}</div>${h.memo ? `<p>${esc(h.memo)}</p>` : ''}</li>`;
+    const ed = h.editedAt ? `<div class="he">수정됨 · ${esc(h.editedByName || names[h.editedBy] || h.editedBy)} · ${fmtDate(h.editedAt)} ${fmtTime(h.editedAt)}</div>` : '';
+    const memo = memoEdit === i
+      ? `<div class="hed"><textarea maxlength="1000" aria-label="메모 고치기">${esc(h.memo)}</textarea><div class="row"><button class="go sm" type="button" data-memo="save">저장</button><button class="rm" type="button" data-memo="cancel">취소</button><span class="lkm" role="status"></span></div></div>`
+      : (h.memo ? `<div class="hm"><p>${esc(h.memo)}</p><button class="rm" type="button" data-memo="edit" data-i="${i}">수정</button></div>` : '') + ed;
+    return `<li><div class="hw">${h.at ? fmtDate(h.at) + ' ' + fmtTime(h.at) : ''}${by ? ' · ' + esc(by) : ''}</div><div class="hc">${what}</div>${memo}</li>`;
   });
   rows.push(`<li><div class="hw">${fmtDate(cur.at)} ${fmtTime(cur.at)}</div><div class="hc">홈페이지 상담 신청 접수</div></li>`);
   $('dHist').innerHTML = rows.join('');
   $('dHistNote').textContent = histNote;
 }
 async function loadHistory(l) {
-  hist = []; histNote = '불러오는 중…'; renderHistory();
+  hist = []; memoEdit = -1; histNote = '불러오는 중…'; renderHistory();
   let list = [], note = '';
   try { list = await fb.listLeadHistory(l.id); }
   catch (e) { note = '기록을 불러오지 못했습니다. (' + (e.code || e.message) + ')'; }
   if (cur !== l) return;
   // 히스토리가 생기기 전에 저장된 상태·메모는 접수 건에만 남아 있어서 한 줄로 보여 줍니다.
-  if (!list.length && l.statusAt) list = [{ from: '', to: l.status, memo: l.memo, by: l.statusBy, byName: '', at: l.statusAt }];
+  if (!list.length && l.statusAt) list = [{ legacy: true, from: '', to: l.status, memo: l.memo, by: l.statusBy, byName: '', at: l.statusAt }];
   hist = list; histNote = note; renderHistory();
 }
 // 유입 경로(UTM): 들어온 곳은 배지로("메타 광고"), 캠페인 · 소재 · 키워드는 한 줄씩.
@@ -588,13 +611,75 @@ function utmHtml(u) {
     + (u.term ? (meta && /^\d{6,}$/.test(String(u.term)) ? `<div class="r id" title="메타 광고 세트 ID"><b>세트</b><span>${esc(u.term)}</span></div>` : row('키워드', u.term)) : '')
     + '</div>';
 }
+/* 병원 링크(플레이스 · 홈페이지 · 블로그): 비어 있으면 입력칸 + 저장, 저장하면 "○○ 이동" 링크 + 수정 */
+const LINKS = [['placeUrl', '플레이스', '네이버 플레이스 주소'], ['siteUrl', '홈페이지', '병원 홈페이지 주소'], ['blogUrl', '블로그', '병원 블로그 주소']];
+// 주소 다듬기: 빈 값은 '', 쓸 수 없는 값은 null. https:// 가 없으면 붙이고, 공유 문구째 붙여 넣으면 그 안의 주소만 씁니다. http(s) 만 받습니다.
+function normUrl(v) {
+  let t = String(v || '').trim(); if (!t) return '';
+  const m = t.match(/https?:\/\/[^\s]+/i); if (m) t = m[0]; else if (/\s/.test(t)) return null;
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(t)) t = 'https://' + t;
+  try { const u = new URL(t); return (u.protocol === 'http:' || u.protocol === 'https:') && u.hostname.includes('.') && u.href.length <= 500 ? u.href : null; }
+  catch (e) { return null; }
+}
+function renderLink(k, msg) {
+  const box = document.querySelector(`#dBody .lk[data-k="${k}"]`); if (!box || !cur) return;
+  const [, label, hint] = LINKS.find(x => x[0] === k), url = normUrl(cur[k]);   // 저장된 값도 다시 걸러서 http(s) 주소일 때만 링크로
+  const typed = msg && box.querySelector('input') ? box.querySelector('input').value : null;
+  box.innerHTML = `<dt>${label}</dt><dd class="lkv">` + (url && !linkEdit[k]
+    ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${esc(url)}">${label} 이동 ↗</a><button class="rm" type="button" data-link="edit">수정</button>`
+    : `<input type="url" inputmode="url" value="${esc(typed != null ? typed : (cur[k] || ''))}" placeholder="${hint}" aria-label="${hint}" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="go sm" type="button" data-link="save">저장</button>`
+      + (url ? '<button class="rm" type="button" data-link="cancel">취소</button>' : ''))
+    + `<span class="lkm" role="status">${esc(msg || '')}</span></dd>`;
+}
+async function saveLink(k) {
+  const l = cur, box = document.querySelector(`#dBody .lk[data-k="${k}"]`), raw = box.querySelector('input').value, url = normUrl(raw);
+  if (url === null) { renderLink(k, '주소를 다시 확인해 주세요. 예: https://naver.me/abcd'); box.querySelector('input').focus(); return; }
+  if (url === (l[k] || '')) { linkEdit[k] = false; renderLink(k); return; }
+  box.querySelectorAll('button, input').forEach(e => { e.disabled = true; });
+  try { await fb.setLeadLink(l.id, k, url); l[k] = url; if (cur === l) { linkEdit[k] = false; renderLink(k); } }
+  catch (err) { if (cur === l) renderLink(k, err.code === 'permission-denied' ? '저장할 권한이 없습니다.' : '저장하지 못했습니다. (' + (err.code || err.message) + ')'); }
+}
+$('dBody').addEventListener('click', e => {
+  const b = e.target.closest('[data-link]'), box = b && b.closest('.lk'); if (!box || !cur) return;
+  const k = box.dataset.k, act = b.dataset.link;
+  if (act === 'save') return saveLink(k);
+  linkEdit[k] = act === 'edit'; renderLink(k);
+  if (act === 'edit') { const i = box.querySelector('input'); i.focus(); i.select(); }
+});
+$('dBody').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.lk input')) { e.preventDefault(); saveLink(e.target.closest('.lk').dataset.k); } });
+
+/* 메모 고치기: 히스토리의 메모 오른쪽 "수정". 메모 글만 바뀌고, 누가 언제 고쳤는지 "수정됨"으로 남습니다. */
+$('dHist').addEventListener('click', async e => {
+  const b = e.target.closest('[data-memo]'); if (!b || !cur) return;
+  const act = b.dataset.memo;
+  if (act === 'edit') { memoEdit = +b.dataset.i; renderHistory(); const t = $('dHist').querySelector('.hed textarea'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); return; }
+  if (act === 'cancel') { memoEdit = -1; renderHistory(); return; }
+  const l = cur, h = hist[memoEdit], area = b.closest('.hed'), memo = area.querySelector('textarea').value.trim();
+  if (!h || memo === h.memo) { memoEdit = -1; renderHistory(); return; }
+  if (!h.legacy && !h.id) { area.querySelector('.lkm').textContent = '이 기록은 화면을 새로 연 뒤에 고칠 수 있습니다.'; return; }
+  area.querySelectorAll('button, textarea').forEach(x => { x.disabled = true; });
+  try {
+    const sync = !h.legacy && l.memo === h.memo;   // 접수 건에 남아 있는 "최근 메모"가 이 메모면 같이 고칩니다
+    await fb.editLeadMemo(l.id, h.legacy ? '' : h.id, memo, sync);
+    if (h.legacy || sync) l.memo = memo;
+    h.memo = memo; if (!h.legacy) Object.assign(h, { editedAt: new Date(), editedBy: fb.userEmail(), editedByName: meInfo ? meInfo.name : '' });
+    if (cur === l) { memoEdit = -1; renderHistory(); }
+  } catch (err) {
+    if (cur !== l) return;
+    area.querySelectorAll('button, textarea').forEach(x => { x.disabled = false; });
+    area.querySelector('.lkm').textContent = err.code === 'permission-denied' ? '고칠 권한이 없습니다.' : '저장하지 못했습니다. (' + (err.code || err.message) + ')';
+  }
+});
+
 function openLead(l) {
   cur = l; busy = false;
   $('dHosp').textContent = l.hosp;
   $('dBody').innerHTML = [
     ['접수일시', `${fmtDate(l.at)} ${fmtTime(l.at)}`], ['성함', l.name], ['연락처', l.tel], ['신청자 구분', l.role],
   ].map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')
+    + LINKS.map(([k]) => `<div class="lk" data-k="${k}"></div>`).join('')
     + (utmHtml(l.utm) ? `<div><dt>유입 경로</dt><dd class="src">${utmHtml(l.utm)}</dd></div>` : '');
+  linkEdit = {}; LINKS.forEach(([k]) => renderLink(k));
   $('dCall').href = 'tel:' + l.tel.replace(/\D/g, '');
   $('dMemo').value = ''; dSay(''); renderChange(); loadHistory(l);
   $('dDelBox').hidden = !(meInfo && meInfo.admin); $('dDel').disabled = false;
@@ -616,7 +701,7 @@ async function saveLead(status) {
     if (cur !== l) return;
     $('dMemo').value = ''; renderChange();
     if (r && r.logged === false) { await loadHistory(l); dSay('상태는 저장했지만 히스토리에는 남기지 못했습니다.', true); }
-    else { hist.unshift(entry); renderHistory(); dSay('저장했습니다.'); }
+    else { entry.id = r && r.id; hist.unshift(entry); if (memoEdit >= 0) memoEdit++; renderHistory(); dSay('저장했습니다.'); }
   } catch (err) {
     busy = false;
     if (cur === l) {

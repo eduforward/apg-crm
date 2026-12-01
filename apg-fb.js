@@ -68,12 +68,13 @@ export async function listLeads() {
       at: toDate(x.submittedAt) || toDate(x.createdAt) || new Date(0),
       memo: String(x.memo || ''), statusAt: toDate(x.statusAt), statusBy: String(x.statusBy || ''),
       utm: x.utm && typeof x.utm === 'object' ? x.utm : null,
+      placeUrl: String(x.placeUrl || ''), siteUrl: String(x.siteUrl || ''), blogUrl: String(x.blogUrl || ''),
     };
   });
 }
 // 진행 상태·메모 저장 + 고객 히스토리(leads/{id}/history)에 기록 한 줄.
 // 접수 건은 규칙이 허용하는 항목(status · memo · statusAt · statusBy)만 고칩니다. memo 에는 가장 최근에 적은 메모가 남습니다.
-// 돌려주는 값 { logged }: 기록까지 남았으면 true. 기록 규칙이 아직 배포되지 않았으면 상태만 저장하고 false.
+// 돌려주는 값 { logged, id }: 기록까지 남았으면 true 와 그 기록의 id. 기록 규칙이 아직 배포되지 않았으면 상태만 저장하고 false.
 export async function updateLead(id, { status, memo, from }) {
   await init(); need(); const { fs } = _mods;
   if (!LEAD_STATUS.includes(status)) throw new Error('알 수 없는 진행 상태입니다.');
@@ -83,9 +84,10 @@ export async function updateLead(id, { status, memo, from }) {
   const entry = { from: String(from || ''), to: status, memo: m, by: userEmail(), byName: (_me && _me.name) || '', at: fs.serverTimestamp() };
   try {
     const b = fs.writeBatch(_db);
-    b.update(ref, patch); b.set(fs.doc(fs.collection(ref, 'history')), entry);
+    const hRef = fs.doc(fs.collection(ref, 'history'));
+    b.update(ref, patch); b.set(hRef, entry);
     await b.commit();
-    return { logged: true };
+    return { logged: true, id: hRef.id };
   } catch (e) {
     if (e.code !== 'permission-denied') throw e;
     await fs.updateDoc(ref, patch);
@@ -98,8 +100,29 @@ export async function listLeadHistory(id) {
   const s = await fs.getDocs(fs.query(fs.collection(_db, 'leads', String(id), 'history'), fs.orderBy('at', 'desc'), fs.limit(100)));
   return s.docs.map(d => {
     const x = d.data();
-    return { id: d.id, from: String(x.from || ''), to: String(x.to || ''), memo: String(x.memo || ''), by: String(x.by || ''), byName: String(x.byName || ''), at: toDate(x.at) };
+    return {
+      id: d.id, from: String(x.from || ''), to: String(x.to || ''), memo: String(x.memo || ''), by: String(x.by || ''), byName: String(x.byName || ''), at: toDate(x.at),
+      editedAt: toDate(x.editedAt), editedBy: String(x.editedBy || ''), editedByName: String(x.editedByName || ''),
+    };
   });
+}
+// 기존 메모 고치기. histId 가 있으면 그 기록의 메모 글만 고치고(누가 언제 고쳤는지 함께), syncLead 면 접수 건에 남은 "최근 메모"도 같이 고칩니다.
+// histId 가 없으면(히스토리가 생기기 전에 적은 메모) 접수 건의 메모를 고칩니다.
+export async function editLeadMemo(leadId, histId, memo, syncLead) {
+  await init(); need(); const { fs } = _mods;
+  const m = String(memo || '').trim().slice(0, 1000), ref = fs.doc(_db, 'leads', String(leadId));
+  if (!histId) return fs.updateDoc(ref, { memo: m });
+  const b = fs.writeBatch(_db);
+  b.update(fs.doc(ref, 'history', String(histId)), { memo: m, editedAt: fs.serverTimestamp(), editedBy: userEmail(), editedByName: (_me && _me.name) || '' });
+  if (syncLead) b.update(ref, { memo: m });
+  await b.commit();
+}
+// 병원 링크(플레이스 · 홈페이지 · 블로그) 한 칸 저장. 빈 값이면 지웁니다.
+export const LEAD_LINKS = ['placeUrl', 'siteUrl', 'blogUrl'];
+export async function setLeadLink(id, key, url) {
+  await init(); need(); const { fs } = _mods;
+  if (!LEAD_LINKS.includes(key)) throw new Error('알 수 없는 항목입니다.');
+  await fs.updateDoc(fs.doc(_db, 'leads', String(id)), { [key]: String(url || '').trim().slice(0, 500) });
 }
 
 // 고객(접수 건) 삭제: 관리자만. 히스토리까지 한 묶음으로 지웁니다. 되돌릴 수 없습니다.
