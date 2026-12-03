@@ -54,8 +54,9 @@ export async function me(force) {
 }
 
 // ── 홈페이지 상담신청 (Firestore: leads/{id}, Cloud Function이 기록) ──
-// 진행 상태: new(신규 접수) · away(부재중) · meet(상담 예정) · won(계약) · closed(종료). call·hold 는 예전 상태로, 읽기만 합니다.
-export const LEAD_STATUS = ['new', 'away', 'meet', 'won', 'closed', 'call', 'hold'];
+// 진행 상태: new(신규 접수) · away(부재중) · wait(회신 대기중) · meet(상담 예정) · talk(상담중) · won(계약) · closed(종료).
+// call·hold 는 예전 상태로, 읽기만 합니다.
+export const LEAD_STATUS = ['new', 'away', 'wait', 'meet', 'talk', 'won', 'closed', 'call', 'hold'];
 const toDate = t => t && typeof t.toDate === 'function' ? t.toDate() : (t ? new Date(t) : null);
 export async function listLeads() {
   await init(); need(); const { fs } = _mods;

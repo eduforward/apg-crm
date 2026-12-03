@@ -130,7 +130,9 @@
   }
   .s-new  { background: var(--coral-tint); color: #d93a3a; }
   .s-call { background: #fff3cf; color: #8a6400; }
+  .s-wait { background: #e6effd; color: #2456b8; }
   .s-meet { background: var(--tint); color: var(--teal-deep); }
+  .s-talk { background: #efe7fb; color: #6b3fb5; }
   .s-won  { background: var(--forest); color: var(--mint); }
   .s-hold { background: #eef2f1; color: var(--faint); }
   .empty { padding: 56px 20px; text-align: center; color: var(--faint); }
@@ -475,7 +477,9 @@
 const STATUS = {
   new:    { label: '신규 접수', cls: 's-new'  },
   away:   { label: '부재중',    cls: 's-call' },
+  wait:   { label: '회신 대기중', cls: 's-wait' },
   meet:   { label: '상담 예정', cls: 's-meet' },
+  talk:   { label: '상담중',    cls: 's-talk' },
   won:    { label: '계약',      cls: 's-won'  },
   closed: { label: '종료',      cls: 's-hold' },
   // 예전 상태: 이미 그렇게 저장된 건에만 표시하고, 새로 고를 수는 없습니다.
