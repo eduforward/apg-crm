@@ -286,6 +286,10 @@
   .msg { margin: 8px 0 0; font-size: 13px; font-weight: 700; color: var(--teal-deep); word-break: keep-all; }
   .msg:empty { display: none; }
   .msg.bad { color: #d93a3a; }
+  /* 슬랙 웹훅 주소 보기 (관리자) */
+  .sview { margin-top: 10px; }
+  .sfull { margin-top: 12px; }
+  .sfull input { font-size: 13px; font-variant-numeric: tabular-nums; background: var(--bg); }
   .members { list-style: none; margin: 0; padding: 0; }
   .members li { display: flex; align-items: center; gap: 14px; padding: 15px 18px; border-bottom: 1px solid var(--line); }
   .members li:last-child { border-bottom: 0; }
@@ -434,6 +438,13 @@
     </div>
     <p class="hint">새 상담 신청이 들어오면 이 웹훅이 연결된 슬랙 채널로 병원명 · 성함 · 연락처 · 유입 경로(UTM)를 알려 줍니다. 알림을 받을 채널에서 만든 웹훅 주소를 넣어 주세요.</p>
     <p class="hint" id="sState"></p>
+    <div class="sview" id="sView" hidden>
+      <button class="rm" id="sShow" type="button">주소 보기</button>
+    </div>
+    <div class="fields f2 sfull" id="sFull" hidden>
+      <label><span>지금 저장된 웹훅 주소</span><input id="sFullUrl" type="text" readonly autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <button class="go" id="sCopy" type="button">복사</button>
+    </div>
     <p class="msg" id="sMsg" role="status"></p>
   </form>
 </main>
@@ -830,13 +841,33 @@ $('tRows').addEventListener('click', async e => {
 
 /* ── 신규 접수 슬랙 알림 설정 (관리자만) ── */
 function sSay(text, bad) { $('sMsg').textContent = text; $('sMsg').classList.toggle('bad', !!bad); }
+/* 웹훅 주소 보기: "주소 보기"를 누를 때만 전체 주소를 불러와 보여 주고, 다시 누르면 숨깁니다. */
+function hideSlackUrl() { $('sFull').hidden = true; $('sFullUrl').value = ''; $('sShow').textContent = '주소 보기'; $('sShow').disabled = false; }
 async function loadSlack() {
   $('sState').textContent = '설정 상태를 확인하는 중…';
+  hideSlackUrl(); $('sView').hidden = true;
   try {
     const c = await fb.getSlack();
     $('sState').textContent = c.set ? `지금 상태: 설정됨 (주소 끝자리 ${c.tail}). 새 주소를 저장하면 바뀝니다.` : '지금 상태: 설정되지 않음. 슬랙 알림이 가지 않습니다.';
+    $('sView').hidden = !c.set;
   } catch (e) { $('sState').textContent = '설정 상태를 불러오지 못했습니다. (' + (e.code || e.message) + ')'; }
 }
+$('sShow').addEventListener('click', async () => {
+  if (!$('sFull').hidden) { hideSlackUrl(); sSay(''); return; }
+  $('sShow').disabled = true; sSay('');
+  try {
+    const url = await fb.getSlackUrl();
+    if (!url) { sSay('저장된 웹훅 주소가 없습니다.', true); $('sShow').disabled = false; return; }
+    $('sFullUrl').value = url; $('sFull').hidden = false; $('sShow').textContent = '주소 숨기기';
+  } catch (err) { sSay(err.code === 'permission-denied' ? '주소를 볼 권한이 없습니다.' : '주소를 불러오지 못했습니다. (' + (err.code || err.message) + ')', true); }
+  $('sShow').disabled = false;
+});
+$('sCopy').addEventListener('click', async () => {
+  const v = $('sFullUrl').value; if (!v) return;
+  try { await navigator.clipboard.writeText(v); }
+  catch (e) { $('sFullUrl').select(); document.execCommand('copy'); }
+  sSay('웹훅 주소를 복사했습니다.');
+});
 $('sForm').addEventListener('submit', async e => {
   e.preventDefault();
   const url = $('sUrl').value.trim();
