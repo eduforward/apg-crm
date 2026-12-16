@@ -172,13 +172,21 @@ export async function removeUser(email) {
 }
 
 // ── 신규 접수 슬랙 알림 설정 (Firestore: secrets/slack.webhookUrl, 관리자만) ──
-// 주소 자체는 화면에 돌려주지 않고, 설정 여부와 끝 네 글자만 알려 줍니다.
+// 평소에는 설정 여부와 끝 네 글자만 알려 주고, 전체 주소는 관리자가 "주소 보기"를 누를 때만 getSlackUrl 로 돌려줍니다.
 const SLACK_HOOK = /^https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9/_-]+$/;
-export async function getSlack() {
+async function readSlackUrl() {
   await init(); need(); const { fs } = _mods;
   const d = await fs.getDoc(fs.doc(_db, 'secrets', 'slack'));
-  const url = d.exists() ? String(d.data().webhookUrl || '').trim() : '';
+  return d.exists() ? String(d.data().webhookUrl || '').trim() : '';
+}
+export async function getSlack() {
+  const url = await readSlackUrl();
   return { set: /^https:\/\/hooks\.slack\.com\//.test(url), tail: url.slice(-4) };
+}
+// 저장된 웹훅 주소 전체(관리자만: firestore.rules 의 secrets 규칙). 설정돼 있지 않으면 ''.
+export async function getSlackUrl() {
+  const url = await readSlackUrl();
+  return /^https:\/\/hooks\.slack\.com\//.test(url) ? url : '';
 }
 export async function setSlack(url) {
   await init(); need(); const { fs } = _mods;
